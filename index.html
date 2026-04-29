@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Twitter 推文管理</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system, BlinkMacSystemFont, sans-serif; background:#0d1117; color:#c9d1d9; max-width:720px; margin:0 auto; padding:20px; }
+  h1 { font-size:20px; margin-bottom:20px; color:#58a6ff; }
+  .section { background:#161b22; border:1px solid #30363d; border-radius:8px; padding:16px; margin-bottom:16px; }
+  .section h2 { font-size:14px; margin-bottom:12px; color:#8b949e; text-transform:uppercase; letter-spacing:1px; }
+  textarea, input[type=text], input[type=datetime-local] {
+    width:100%; padding:10px; border:1px solid #30363d; border-radius:6px; background:#0d1117; color:#c9d1d9;
+    font-size:14px; margin-bottom:8px; resize:vertical;
+  }
+  textarea:focus, input:focus { outline:none; border-color:#58a6ff; }
+  textarea { min-height:80px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row input[type=datetime-local] { flex:1; min-width:180px; margin-bottom:0; }
+  button {
+    padding:10px 20px; border:none; border-radius:6px; font-size:14px; cursor:pointer;
+    font-weight:600; transition:opacity .2s; white-space:nowrap;
+  }
+  button:hover { opacity:0.85; }
+  button:disabled { opacity:0.4; cursor:default; }
+  .btn-now { background:#238636; color:#fff; }
+  .btn-sched { background:#1f6feb; color:#fff; }
+  .btn-del { background:#21262d; color:#f85149; border:1px solid #30363d; padding:6px 12px; font-size:12px; }
+  .btn-pub { background:#238636; color:#fff; padding:6px 12px; font-size:12px; }
+  .btn-edit { background:#21262d; color:#8b949e; border:1px solid #30363d; padding:6px 12px; font-size:12px; }
+  .btn-retry { background:#da3633; color:#fff; padding:6px 12px; font-size:12px; }
+  .btn-quick {
+    padding:4px 10px; font-size:11px; border-radius:4px; background:#21262d; color:#8b949e;
+    border:1px solid #30363d; cursor:pointer; transition:all .15s;
+  }
+  .btn-quick:hover { background:#30363d; color:#c9d1d9; }
+  .quick-btns { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .post-item { display:flex; justify-content:space-between; align-items:flex-start; padding:10px 0; border-bottom:1px solid #21262d; font-size:13px; gap:8px; }
+  .post-item:last-child { border-bottom:none; }
+  .post-text { flex:1; margin-right:12px; min-width:0; }
+  .post-meta { color:#8b949e; font-size:11px; margin-top:4px; }
+  .post-actions { display:flex; gap:4px; flex-shrink:0; flex-wrap:wrap; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; }
+  .badge-pending { background:#1f6feb22; color:#58a6ff; }
+  .badge-posted { background:#23863622; color:#3fb950; }
+  .badge-failed { background:#f8514922; color:#f85149; }
+  .status-bar { padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:16px; }
+  .status-ok { background:#23863622; color:#3fb950; border:1px solid #23863644; }
+  .status-err { background:#f8514922; color:#f85149; border:1px solid #f8514944; }
+  .empty { text-align:center; color:#484f58; padding:24px; font-size:13px; }
+  .thread-badge { background:#a371f722; color:#a371f7; padding:1px 6px; border-radius:4px; font-size:10px; margin-left:6px; cursor:pointer; }
+  .thread-badge:hover { background:#a371f733; }
+  .thread-tweets { display:none; margin-top:6px; padding:8px 12px; background:#0d1117; border-radius:6px; border-left:2px solid #a371f7; }
+  .thread-tweets.open { display:block; }
+  .thread-tweet-item { padding:4px 0; font-size:12px; color:#8b949e; border-bottom:1px solid #161b22; }
+  .thread-tweet-item:last-child { border-bottom:none; }
+  .thread-tweet-item span { color:#c9d1d9; }
+  .char-count { font-size:11px; float:right; margin-top:2px; }
+  .char-ok { color:#8b949e; }
+  .char-warn { color:#d29922; }
+  .char-over { color:#f85149; }
+  .error-msg { font-size:11px; color:#f85149; margin-top:2px; }
+  /* Toast */
+  .toast { position:fixed; bottom:20px; right:20px; padding:12px 20px; border-radius:8px; font-size:13px;
+           opacity:0; transition:opacity .3s; z-index:99; pointer-events:none; }
+  .toast.show { opacity:1; }
+  .toast-ok { background:#238636; color:#fff; }
+  .toast-err { background:#da3633; color:#fff; }
+  /* AI 区域 */
+  .ai-section { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+  .ai-section input { flex:1; min-width:140px; margin-bottom:0; }
+  .ai-section select { padding:10px; border:1px solid #30363d; border-radius:6px; background:#0d1117; color:#c9d1d9; font-size:14px; }
+  .ai-section select:focus { outline:none; border-color:#58a6ff; }
+  .btn-ai { background:#a371f7; color:#fff; }
+  .btn-ai:disabled { opacity:0.5; }
+  .ai-result { margin-top:8px; }
+  /* Modal */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:100; justify-content:center; align-items:center; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:20px; width:90%; max-width:560px; }
+  .modal h3 { font-size:16px; margin-bottom:12px; color:#c9d1d9; }
+  .modal textarea { margin-bottom:12px; }
+  .modal .row { justify-content:flex-end; }
+  .btn-cancel { background:#21262d; color:#c9d1d9; border:1px solid #30363d; }
+  .btn-save { background:#1f6feb; color:#fff; }
+  /* 确认对话框 */
+  .confirm-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:101; justify-content:center; align-items:center; }
+  .confirm-overlay.open { display:flex; }
+  .confirm-box { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:24px; text-align:center; max-width:360px; }
+  .confirm-box p { margin-bottom:16px; font-size:14px; color:#c9d1d9; }
+  .confirm-box .row { justify-content:center; }
+  /* 响应式 */
+  @media (max-width:500px) {
+    body { padding:10px; }
+    .row { flex-direction:column; }
+    .row input[type=datetime-local] { width:100%; }
+    .post-actions { margin-top:4px; }
+  }
+</style>
+</head>
+<body>
+<h1>Twitter 推文管理</h1>
+<div class="status-bar status-err" id="status">检查 Twitter 配置中...</div>
+
+<!-- ======== AI 生成 ======== -->
+<div class="section" id="ai-section" style="display:none;">
+  <h2>🤖 AI 生成推文</h2>
+  <div class="ai-section">
+    <input type="text" id="ai-topic" placeholder="输入主题，例如：孙子兵法交易心态">
+    <select id="ai-style">
+      <option value="professional">专业深度</option>
+      <option value="casual">轻松口语</option>
+      <option value="thread">Thread 串文</option>
+      <option value="viral">病毒传播</option>
+    </select>
+    <button class="btn-ai" id="ai-btn" onclick="generateAI()">生成</button>
+  </div>
+  <div class="ai-result" id="ai-result" style="margin-top:8px;"></div>
+</div>
+
+<!-- ======== 写推文 ======== -->
+<div class="section">
+  <h2>✏️ 写推文</h2>
+  <textarea id="text" placeholder="推文内容。Thread 用 ---- 分隔，例如：&#10;第一条推文&#10;----&#10;第二条推文&#10;----&#10;第三条"></textarea>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <div class="quick-btns">
+      <button class="btn-quick" onclick="setQuickTime(1)">+1小时</button>
+      <button class="btn-quick" onclick="setQuickTime(3)">+3小时</button>
+      <button class="btn-quick" onclick="setQuickTime('tonight')">今晚 20:00</button>
+      <button class="btn-quick" onclick="setQuickTime('tmr9')">明早 9:00</button>
+      <button class="btn-quick" onclick="setQuickTime('tmr12')">明天 12:00</button>
+    </div>
+    <span class="char-count char-ok" id="char-count">0</span>
+  </div>
+  <div class="row">
+    <input type="datetime-local" id="scheduled_time">
+    <button class="btn-sched" onclick="addPost('schedule')">定时发</button>
+    <button class="btn-now" onclick="addPost('now')">立即发</button>
+  </div>
+  <div class="thread-preview" id="thread-preview" style="margin-top:8px;"></div>
+</div>
+
+<!-- ======== 待发队列 ======== -->
+<div class="section">
+  <h2>📋 待发队列 <span id="pending-count" style="color:#8b949e"></span>
+    <button class="btn-retry" id="retry-all-btn" style="display:none;float:right;" onclick="retryAll()">重试全部失败</button>
+  </h2>
+  <div id="queue"></div>
+</div>
+
+<!-- ======== 最近发布 ======== -->
+<div class="section">
+  <h2>📝 最近发布</h2>
+  <div id="history"></div>
+</div>
+
+<!-- ======== 编辑弹窗 ======== -->
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal">
+    <h3>✏️ 编辑推文</h3>
+    <textarea id="edit-text" rows="4"></textarea>
+    <div style="margin-bottom:8px;">
+      <span class="char-count char-ok" id="edit-char-count">0</span>
+    </div>
+    <input type="datetime-local" id="edit-time" style="margin-bottom:12px;">
+    <div class="row">
+      <button class="btn-cancel" onclick="closeEdit()">取消</button>
+      <button class="btn-save" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======== 确认弹窗 ======== -->
+<div class="confirm-overlay" id="confirm-dlg">
+  <div class="confirm-box">
+    <p id="confirm-msg">确定要删除吗？</p>
+    <div class="row">
+      <button class="btn-cancel" onclick="closeConfirm()">取消</button>
+      <button class="btn-retry" id="confirm-ok">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======== Toast ======== -->
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '/api';
+let editId = null;
+let confirmCallback = null;
+
+// ======== 初始化 ========
+async function init() {
+  const t = new Date();
+  t.setDate(t.getDate()+1); t.setHours(9,0,0,0);
+  document.getElementById('scheduled_time').value = t.toISOString().slice(0,16);
+
+  const r = await fetch(API+'/status');
+  const s = await r.json();
+  const msgs = [];
+  if (s.configured) msgs.push('Twitter 已连接');
+  else msgs.push('未配置 Twitter（复制 .env.example 为 .env 并填密钥）');
+  if (s.ai_configured) msgs.push('AI 生成就绪');
+  else msgs.push('AI 未配置（在 .env 填 DEEPSEEK_API_KEY）');
+  document.getElementById('status').textContent = msgs.join(' | ');
+  document.getElementById('status').className = 'status-bar ' + (s.configured ? 'status-ok' : 'status-err');
+  // 显示 AI 区域（没配 key 也显示但禁用按钮）
+  const aiSec = document.getElementById('ai-section');
+  aiSec.style.display = '';
+  if (!s.ai_configured) {
+    document.getElementById('ai-btn').disabled = true;
+    document.getElementById('ai-section').querySelector('h2').textContent = '🤖 AI 生成推文（需配置 DeepSeek API Key）';
+  }
+
+  // 字数监听
+  document.getElementById('text').addEventListener('input', updateCharCount);
+  document.getElementById('edit-text').addEventListener('input', updateEditCharCount);
+
+  refresh();
+  setInterval(refresh, 10000);
+}
+
+// ======== 字数统计 ========
+function countChars(text) {
+  // 近似值：Twitter 实际计算较复杂，这里简化
+  if (Array.isArray(text)) return text.reduce((s,t)=>s+t.length, 0);
+  return text.length;
+}
+
+function charClass(n) {
+  if (n > 280) return 'char-over';
+  if (n > 250) return 'char-warn';
+  return 'char-ok';
+}
+
+function updateCharCount() {
+  const text = document.getElementById('text').value;
+  const n = text.length;
+  const el = document.getElementById('char-count');
+  el.textContent = n + '/280';
+  el.className = 'char-count ' + charClass(n);
+  // Thread 预览
+  const parts = text.split('----').map(t=>t.trim()).filter(t=>t);
+  const preview = document.getElementById('thread-preview');
+  if (parts.length > 1) {
+    preview.innerHTML = '<span class="thread-badge" style="cursor:default">Thread · ' + parts.length + ' 条</span> '
+      + parts.map((t,i) => '<span style="font-size:11px;color:#8b949e">#'+(i+1)+': '+t.length+'字</span>').join(' ');
+  } else {
+    preview.innerHTML = '';
+  }
+}
+
+function updateEditCharCount() {
+  const text = document.getElementById('edit-text').value;
+  const n = text.length;
+  const el = document.getElementById('edit-char-count');
+  el.textContent = n + '/280';
+  el.className = 'char-count ' + charClass(n);
+}
+
+// ======== 快速时间 ========
+function setQuickTime(val) {
+  const input = document.getElementById('scheduled_time');
+  const now = new Date();
+
+  if (val === 'tonight') {
+    now.setHours(20,0,0,0);
+  } else if (val === 'tmr9') {
+    now.setDate(now.getDate()+1); now.setHours(9,0,0,0);
+  } else if (val === 'tmr12') {
+    now.setDate(now.getDate()+1); now.setHours(12,0,0,0);
+  } else {
+    now.setHours(now.getHours() + val);
+  }
+  input.value = now.toISOString().slice(0,16);
+}
+
+// ======== 数据加载 ========
+async function refresh() {
+  const r = await fetch(API+'/posts');
+  const d = await r.json();
+  renderQueue(d.posts.filter(p=>p.status!=='posted'));
+  renderHistory(d.log.slice(-15).reverse());
+  document.getElementById('pending-count').textContent =
+    '(共 '+d.posts.filter(p=>p.status!=='posted').length+' 条)';
+
+  // 显示/隐藏重试按钮
+  const hasFailed = d.posts.some(p=>p.status==='failed');
+  const btn = document.getElementById('retry-all-btn');
+  btn.style.display = hasFailed ? '' : 'none';
+  btn.textContent = '重试全部失败 (' + d.posts.filter(p=>p.status==='failed').length + ')';
+}
+
+// ======== 队列渲染 ========
+function renderQueue(posts) {
+  const el = document.getElementById('queue');
+  if (!posts.length) { el.innerHTML = '<div class="empty">暂无待发推文</div>'; return; }
+  el.innerHTML = posts.map(p => {
+    const isThread = Array.isArray(p.text);
+    const isFailed = p.status === 'failed';
+    const displayText = isThread ? p.text[0] : (typeof p.text === 'string' ? p.text : JSON.stringify(p.text));
+    const statusBadge = isFailed
+      ? '<span class="badge badge-failed">失败</span>'
+      : '<span class="badge badge-pending">待发</span>';
+
+    let threadHTML = '';
+    if (isThread) {
+      threadHTML = '<span class="thread-badge" onclick="toggleThread(this)">THREAD · ' + p.text.length + ' 条 ▾</span>'
+        + '<div class="thread-tweets">'
+        + p.text.map((t,i) => '<div class="thread-tweet-item">#'+(i+1)+' <span>'+esc(t)+'</span></div>').join('')
+        + '</div>';
+    }
+
+    let errorHTML = '';
+    if (isFailed && p.error_msg) {
+      errorHTML = '<div class="error-msg">⚠️ '+esc(p.error_msg)+'</div>';
+    }
+
+    return `
+      <div class="post-item">
+        <div class="post-text">
+          <div>${esc(displayText)} ${threadHTML}</div>
+          <div class="post-meta">
+            ${statusBadge} ${p.scheduled_time || '未设定'}
+          </div>
+          ${errorHTML}
+        </div>
+        <div class="post-actions">
+          ${isFailed ? '<button class="btn-retry" onclick="retryOne(\''+p.id+'\')">重试</button>' : ''}
+          <button class="btn-edit" onclick="openEdit('${p.id}')">编辑</button>
+          <button class="btn-pub" onclick="publishNow('${p.id}')">立即发</button>
+          <button class="btn-del" onclick="deletePost('${p.id}')">删</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ======== 历史渲染 ========
+function renderHistory(log) {
+  const el = document.getElementById('history');
+  if (!log.length) { el.innerHTML = '<div class="empty">暂无发布记录</div>'; return; }
+  el.innerHTML = log.map(p => {
+    const isThread = Array.isArray(p.text);
+    const displayText = isThread ? p.text[0] : (typeof p.text === 'string' ? p.text : '');
+    return `
+      <div class="post-item">
+        <div class="post-text">
+          <div>${esc(displayText)} ${isThread ? '<span class="thread-badge">THREAD</span>' : ''}</div>
+          <div class="post-meta">
+            <span class="badge badge-posted">已发</span> ${p.posted_at || ''}
+            ${p.tweet_id ? ' · ID:'+p.tweet_id : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ======== Thread 展开 ========
+function toggleThread(badge) {
+  const tweets = badge.nextElementSibling;
+  tweets.classList.toggle('open');
+  badge.textContent = tweets.classList.contains('open')
+    ? badge.textContent.replace('▾','▴')
+    : badge.textContent.replace('▴','▾');
+}
+
+// ======== 添加推文 ========
+async function addPost(action) {
+  const textEl = document.getElementById('text');
+  const text = textEl.value.trim();
+  if (!text) return toast('请输入内容', 'err');
+
+  const parts = text.split('----').map(t=>t.trim()).filter(t=>t);
+  const payload = {
+    text: parts.length > 1 ? parts : parts[0],
+    scheduled_time: document.getElementById('scheduled_time').value,
+    action: action
+  };
+
+  const r = await fetch(API+'/posts', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+  });
+  const d = await r.json();
+  if (d.error) { toast(d.error, 'err'); return; }
+  textEl.value = '';
+  updateCharCount();
+  toast(action==='now' ? '已发布!' : '已加入队列', 'ok');
+  refresh();
+}
+
+// ======== 立即发布 ========
+async function publishNow(id) {
+  const r = await fetch(API+'/publish', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id})
+  });
+  const d = await r.json();
+  if (d.error) { toast(d.error, 'err'); return; }
+  toast('已发布!', 'ok');
+  refresh();
+}
+
+// ======== 重试 ========
+async function retryOne(id) {
+  // 简单实现：直接用 publish 端点
+  const r = await fetch(API+'/publish', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id})
+  });
+  const d = await r.json();
+  if (d.error) { toast('重试失败: '+d.error, 'err'); return; }
+  toast('重试成功!', 'ok');
+  refresh();
+}
+
+async function retryAll() {
+  const r = await fetch(API+'/retry', { method:'POST' });
+  const d = await r.json();
+  if (d.msg) { toast(d.msg, 'ok'); return; }
+  const ok = d.results.filter(r=>r.ok).length;
+  const fail = d.results.filter(r=>!r.ok).length;
+  toast('重试完成: '+ok+' 成功, '+fail+' 失败', fail ? 'err' : 'ok');
+  refresh();
+}
+
+// ======== 编辑 ========
+function openEdit(id) {
+  editId = id;
+  fetch(API+'/posts').then(r=>r.json()).then(d=>{
+    const p = d.posts.find(x=>x.id===id);
+    if (!p) return;
+    const text = Array.isArray(p.text) ? p.text.join('\n----\n') : p.text;
+    document.getElementById('edit-text').value = text;
+    document.getElementById('edit-time').value = p.scheduled_time || '';
+    updateEditCharCount();
+    document.getElementById('edit-modal').classList.add('open');
+  });
+}
+
+function closeEdit() {
+  document.getElementById('edit-modal').classList.remove('open');
+  editId = null;
+}
+
+async function saveEdit() {
+  const text = document.getElementById('edit-text').value.trim();
+  if (!text) return toast('内容不能为空', 'err');
+
+  const parts = text.split('----').map(t=>t.trim()).filter(t=>t);
+  const payload = {
+    id: editId,
+    text: parts.length > 1 ? parts : parts[0],
+    scheduled_time: document.getElementById('edit-time').value,
+  };
+
+  const r = await fetch(API+'/posts', {
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+  });
+  const d = await r.json();
+  if (d.error) { toast(d.error, 'err'); return; }
+  closeEdit();
+  toast('已保存', 'ok');
+  refresh();
+}
+
+// ======== 删除确认 ========
+function deletePost(id) {
+  showConfirm('确定要删除这条推文吗？', async () => {
+    await fetch(API+'/posts', {
+      method:'DELETE', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id})
+    });
+    toast('已删除', 'ok');
+    refresh();
+  });
+}
+
+// ======== 自定义确认框 ========
+function showConfirm(msg, cb) {
+  document.getElementById('confirm-msg').textContent = msg;
+  document.getElementById('confirm-dlg').classList.add('open');
+  confirmCallback = cb;
+  document.getElementById('confirm-ok').onclick = () => {
+    closeConfirm();
+    if (confirmCallback) confirmCallback();
+  };
+}
+
+function closeConfirm() {
+  document.getElementById('confirm-dlg').classList.remove('open');
+  confirmCallback = null;
+}
+
+// ======== AI 生成 ========
+async function generateAI() {
+  const topic = document.getElementById('ai-topic').value.trim();
+  if (!topic) return toast('请输入主题', 'err');
+
+  const style = document.getElementById('ai-style').value;
+  const btn = document.getElementById('ai-btn');
+  btn.disabled = true;
+  btn.textContent = '生成中...';
+
+  try {
+    const r = await fetch(API+'/generate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ topic, style, count: style==='thread' ? 4 : 2 })
+    });
+    const d = await r.json();
+    if (d.error) { toast(d.error, 'err'); return; }
+
+    // 填入文本框
+    const textEl = document.getElementById('text');
+    textEl.value = d.content;
+    updateCharCount();
+    toast('已生成 '+(d.style==='thread'?'Thread':'推文')+'，可直接发或修改', 'ok');
+
+    // 如果是 thread 自动填充到 textarea
+    document.getElementById('ai-result').innerHTML = '';
+  } catch(e) {
+    toast('网络错误', 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '生成';
+  }
+}
+
+// ======== 工具函数 ========
+function esc(s) {
+  if (typeof s === 'string') return s.replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  if (Array.isArray(s)) return s[0].replace(/</g,'&lt;');
+  return '';
+}
+
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast toast-'+type+' show';
+  setTimeout(()=>el.className='toast', 2500);
+}
+
+// ESC 关闭弹窗
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeEdit(); closeConfirm(); }
+});
+
+init();
+</script>
+</body>
+</html>
